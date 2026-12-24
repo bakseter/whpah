@@ -1,0 +1,15 @@
+hcloud_token = "<hetzner-read-write-api-token>"
+
+admin_source_cidrs = [
+  "203.0.113.10/32",
+]
+
+git_repository_url = "https://github.com/bakseter/whpah.git"
+argocd_host        = "argocd.bakseter.net"
+letsencrypt_email  = "andreas_tkd@hotmail.com"
+
+git_revision = "<reviewed-commit-or-tag>"
+deploy_addons = false
+
+enable_local_path_provisioner = false
+enable_hcloud_csi = false

@@ -1,2 +1,11 @@
-.terraform.lock.hcl
-.terraform
+**/.terraform/
+**/*.tfstate
+**/*.tfstate.*
+**/terraform.tfvars
+**/*.auto.tfvars
+**/kubeconfig
+**/talosconfig
+**/state.env
+**/overlay-
+manifests/cluster-addons/*/charts/
+manifests/cluster-addons/*/Chart.lock

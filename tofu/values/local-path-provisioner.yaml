@@ -1,0 +1,49 @@
+replicaCount: 1
+namespaceOverride: local-path-storage
+image:
+  repository: docker.io/rancher/local-path-provisioner
+  tag: ${image_tag}
+  pullPolicy: IfNotPresent
+helperImage:
+  repository: docker.io/library/busybox
+  tag: ${helper_image_tag}
+  pullPolicy: IfNotPresent
+storageClass:
+  create: false
+nodePathMap:
+  - node: DEFAULT_PATH_FOR_NON_LISTED_NODES
+    paths:
+      - /var/mnt/local-path-provisioner
+nodeSelector:
+  whpah.bakseter.net/storage: "true"
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    memory: 128Mi
+helperPod:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 16Mi
+    limits:
+      memory: 64Mi
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 65534
+  runAsGroup: 65534
+  seccompProfile:
+    type: RuntimeDefault
+  capabilities:
+    drop:
+      - ALL
+health:
+  enabled: false
+debug: false

@@ -1,71 +1,47 @@
-name: Deploy platform
+name: Validate platform
 
 on:
+  pull_request:
+    paths:
+      - "tofu/**"
+      - "scripts/render.sh"
+      - ".github/workflows/deploy.yml"
   push:
     branches: [master]
+    paths:
+      - "tofu/**"
+      - "scripts/render.sh"
+      - ".github/workflows/deploy.yml"
 
-env:
-  PROJECT_NAME: 'platform'
+permissions:
+  contents: read
 
 jobs:
-  packer:
-    name: Build snapshots with Packer
+  opentofu:
+    name: Validate OpenTofu
     runs-on: ubuntu-latest
-    env:
-      PACKER_FILE: 'terraform/hcloud-microos-snapshots.pkr.hcl'
-      HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Packer
-        uses: hashicorp/setup-packer@v3
+      - name: Setup OpenTofu
+        uses: opentofu/setup-opentofu@v2
 
-      - name: Get changed files
-        id: changed-files
-        uses: tj-actions/changed-files@ed68ef82c095e0d48ec87eccea555d944a631a4c
-        with:
-          files: ${{ env.PACKER_FILE }}
+      - name: Format check
+        run: tofu -chdir=tofu fmt -check -recursive
 
-      - name: Setup Packer
-        uses: hashicorp/setup-packer@v3
+      - name: Initialize
+        run: tofu -chdir=tofu init -backend=false -input=false
 
-      - name: Build snapshot
-        if: ${{ steps.changed-files.outputs.any_changed == 'true' }}
-        run: |
-          packer init "$PACKER_FILE"
-          packer build --force "$PACKER_FILE"
+      - name: Validate
+        run: tofu -chdir=tofu validate
+        env:
+          TF_VAR_hcloud_token: dummy
+          TF_VAR_admin_source_cidrs: '["203.0.113.10/32"]'
+          TF_VAR_state_encryption_passphrase: dummy-passphrase-123
 
-  terraform:
-    name: Deploy infrastructure with Terraform
-    runs-on: ubuntu-latest
-    needs: [packer]
-    concurrency:
-      group: 'terraform'
-    env:
-      TF_CLOUD_ORGANIZATION: ${{ github.repository_owner }}
-      TF_API_TOKEN: ${{ secrets.TF_API_TOKEN }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
 
-      - name: Upload Terraform configuration
-        uses: hashicorp/tfc-workflows-github/actions/upload-configuration@v1.3.2
-        id: apply-upload
-        with:
-          workspace: ${{ env.PROJECT_NAME }}
-          directory: 'terraform'
-
-      - name: Create Terraform run
-        uses: hashicorp/tfc-workflows-github/actions/create-run@v1.3.2
-        id: apply-run
-        with:
-          workspace: ${{ env.PROJECT_NAME }}
-          configuration_version: ${{ steps.apply-upload.outputs.configuration_version_id }}
-
-      - name: Apply Terraform changes
-        uses: hashicorp/tfc-workflows-github/actions/apply-run@v1.3.2
-        if: fromJSON(steps.apply-run.outputs.payload).data.attributes.actions.IsConfirmable
-        with:
-          run: ${{ steps.apply-run.outputs.run_id }}
-          comment: 'Applying changes from GitHub Actions, commit ${{ github.sha }}'
+      - name: Render charts
+        run: ./scripts/render.sh

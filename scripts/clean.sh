@@ -1,171 +1,57 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
 
-cleanup() {
-    rm -rf manifests/applications/*
-    rm -rf manifests/cluster-addons/monitoring
-    rm -rf manifests/cluster-addons/oauth2-proxy
-    rm -rf manifests/cluster-addons/vertical-pod-autoscaler
-}
+repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
-cert_manager() {
-    # Get email from user
-    read -r -p "Enter your email address (used for cert-manager): " email
+read -r -p "Hetzner read/write API token: " -s hcloud_token
+printf '\n'
+read -r -p "Public IP/CIDR allowed to administer the cluster (for example 203.0.113.10/32): " admin_cidr
+read -r -p "Git repository URL [https://github.com/bakseter/whpah.git]: " git_repository_url
+read -r -p "Argo CD hostname [argocd.bakseter.net]: " argocd_host
+read -r -p "Let's Encrypt email [andreas_tkd@hotmail.com]: " letsencrypt_email
+read -r -p "Reviewed Git commit or tag for GitOps: " git_revision
+read -r -p "OpenTofu state encryption passphrase: " -s state_passphrase
+printf '\n'
 
-    cat <<EOF > manifests/cluster-addons/cert-manager/templates/clusterissuer.yaml
-apiVersion: cert-manager.io/v1
-kind: ClusterIssuer
-metadata:
-  name: letsencrypt
-spec:
-  acme:
-    email: $email
-    privateKeySecretRef:
-      name: letsencrypt
-    server: https://acme-v02.api.letsencrypt.org/directory
-    solvers:
-      - http01:
-          ingress:
-            ingressClassName: traefik
+git_repository_url=${git_repository_url:-https://github.com/bakseter/whpah.git}
+argocd_host=${argocd_host:-argocd.bakseter.net}
+letsencrypt_email=${letsencrypt_email:-andreas_tkd@hotmail.com}
+
+cat > "$repo_root/tofu/terraform.tfvars" <<EOF
+hcloud_token = "$hcloud_token"
+admin_source_cidrs = ["$admin_cidr"]
+git_repository_url = "$git_repository_url"
+argocd_host = "$argocd_host"
+letsencrypt_email = "$letsencrypt_email"
+git_revision = "$git_revision"
+deploy_addons = false
 EOF
-}
+chmod 600 "$repo_root/tofu/terraform.tfvars"
 
-argocd() {
-    read -r -p "What is the domain name for your cluster? (e.g. example.com, used for Argo CD): " domain_name
-    read -r -p "What is your GitHub repository name? (e.g. my-org/my-repo, used for Argo CD): " repo_name
+printf 'TF_VAR_state_encryption_passphrase=%q\n' "$state_passphrase" > "$repo_root/tofu/state.env"
+chmod 600 "$repo_root/tofu/state.env"
 
-    cat <<EOF > terraform/extra-manifests/helm-chart.yaml.tpl
-apiVersion: helm.cattle.io/v1
-kind: HelmChart
-metadata:
-  name: argocd
-  namespace: argocd
-spec:
-  repo: https://argoproj.github.io/argo-helm
-  chart: argo-cd
-  targetNamespace: argocd
-  valuesContent: |-
-    global:
-      domain: argocd.$domain_name
+python3 - "$repo_root" "$git_repository_url" "$argocd_host" "$letsencrypt_email" <<'PY'
+from pathlib import Path
+import sys
 
-      networkPolicy:
-        create: true
+root = Path(sys.argv[1])
+repo, host, email = sys.argv[2:]
 
-    configs:
-      repositories:
-        argocd:
-          url: https://github.com/$repo_name.git
+paths = list((root / "tofu").rglob("*.tf"))
+paths += list((root / "tofu").rglob("*.yaml"))
+paths += list((root / "manifests").rglob("*.yaml"))
+for path in paths:
+    if any(part in {".terraform", "terraform.tfvars"} for part in path.parts):
+        continue
+    text = path.read_text()
+    text = text.replace("https://github.com/bakseter/whpah.git", repo)
+    text = text.replace("https://github.com/bakseter/whpah", repo.removesuffix(".git"))
+    text = text.replace("argocd.bakseter.net", host)
+    text = text.replace("andreas_tkd@hotmail.com", email)
+    path.write_text(text)
+PY
 
-      dex:
-        enabled: false
-EOF
-
-    cat <<EOF > terraform/extra-manifests/applicationset.yaml.tpl
-apiVersion: argoproj.io/v1alpha1
-kind: ApplicationSet
-metadata:
-  name: root
-  namespace: argocd
-spec:
-  goTemplate: true
-  goTemplateOptions: ['missingkey=error']
-  generators:
-    - git:
-        repoURL: https://github.com/$repo_name.git
-        revision: HEAD
-        directories:
-          - path: manifests/applications/**
-          - path: manifests/cluster-addons/**
-  template:
-    metadata:
-      name: '{{.path.basename}}'
-      labels:
-        app.kubernetes.io/component: '{{if eq (index .path.segments 1) "applications"}}app{{else}}addon{{end}}'
-    spec:
-      project: default
-      sources:
-        - repoURL: https://github.com/$repo_name.git
-          targetRevision: HEAD
-          path: '{{.path.path}}'
-      destination:
-        server: https://kubernetes.default.svc
-        namespace: '{{.path.basename}}'
-      syncPolicy:
-        automated:
-          selfHeal: true
-          prune: true
-        syncOptions:
-          - CreateNamespace=true
-          - ServerSideApply=true
-EOF
-
-    cat <<EOF > manifests/cluster-addons/argocd/values.yaml
-argo-cd:
-  global:
-    domain: argocd.$domain_name
-
-    networkPolicy:
-      create: true
-
-  configs:
-    repositories:
-      argocd:
-        url: https://github.com/$repo_name.git
-
-    dex:
-      enabled: false
-EOF
-
-    cat <<EOF > manifests/cluster-addons/argocd/templates/certificate.yaml
-apiVersion: cert-manager.io/v1
-kind: Certificate
-metadata:
-  name: ingress-tls
-  namespace: argocd
-spec:
-  secretName: ingress-tls
-  dnsNames:
-    - argocd.$domain_name
-  issuerRef:
-    name: letsencrypt
-    kind: ClusterIssuer
-EOF
-
-    cat <<EOF > manifests/cluster-addons/argocd/templates/ingressroute.yaml
-apiVersion: traefik.io/v1alpha1
-kind: IngressRoute
-metadata:
-  name: argocd-server
-  namespace: argocd
-spec:
-  entryPoints:
-    - websecure
-  routes:
-    - kind: Rule
-      match: Host(\`argocd.$domain_name\`)
-      priority: 10
-      services:
-        - name: argocd-server
-          port: 80
-      middlewares:
-        - name: forwardauth
-          namespace: oauth2-proxy
-    - kind: Rule
-      match: Host(\`argocd.$domain_name\`) && Header(\`Content-Type\`, \`application/grpc\`)
-      priority: 11
-      services:
-        - name: argocd-server
-          port: 80
-          scheme: h2c
-  tls:
-    secretName: ingress-tls
-EOF
-
-}
-
-main() {
-    cleanup
-    cert_manager
-    argocd
-}
-
-main
+printf 'Created tofu/terraform.tfvars and tofu/state.env. Source state.env before running OpenTofu.\n'
+printf 'First apply creates only the cluster. Review it, then set deploy_addons = true for the second apply.\n'

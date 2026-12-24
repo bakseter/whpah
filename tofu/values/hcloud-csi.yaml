@@ -1,0 +1,15 @@
+controller:
+  replicaCount: 1
+  hcloudVolumeDefaultLocation: ${location}
+  hcloudToken:
+    existingSecret:
+      name: hcloud
+      key: token
+node:
+  affinity: {}
+storageClasses:
+  - name: hcloud-volumes
+    defaultStorageClass: false
+    reclaimPolicy: Retain
+metrics:
+  enabled: false

@@ -1,0 +1,65 @@
+global:
+  domain: ${argocd_host}
+  revisionHistoryLimit: 1
+  networkPolicy:
+    create: false
+  affinity:
+    podAntiAffinity: none
+configs:
+  repositories:
+    whpah:
+      url: ${git_repository_url}
+  cm:
+    admin.enabled: true
+    kustomize.buildOptions: --enable-helm
+  params:
+    server.insecure: true
+    controller.diff.server.side: "true"
+    applicationsetcontroller.enable.policy.override: "true"
+  rbac:
+    policy.default: role:readonly
+dex:
+  enabled: false
+notifications:
+  enabled: false
+redis-ha:
+  enabled: false
+controller:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+server:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+repoServer:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+applicationSet:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+redis:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi

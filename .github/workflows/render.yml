@@ -1,0 +1,30 @@
+name: Render platform charts
+
+on:
+  pull_request:
+    paths:
+      - "tofu/**"
+      - "scripts/render.sh"
+      - ".github/workflows/render.yml"
+  push:
+    branches: [master]
+    paths:
+      - "tofu/**"
+      - "scripts/render.sh"
+      - ".github/workflows/render.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+
+      - name: Render charts
+        run: ./scripts/render.sh

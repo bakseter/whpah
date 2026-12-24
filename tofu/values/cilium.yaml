@@ -1,0 +1,49 @@
+ipam:
+  mode: kubernetes
+routingMode: native
+ipv4NativeRoutingCIDR: 10.0.16.0/20
+kubeProxyReplacement: true
+bpf:
+  masquerade: false
+loadBalancer:
+  acceleration: native
+l2announcements:
+  enabled: false
+enableLBIPAM: false
+defaultLBServiceIPAM: none
+encryption:
+  enabled: false
+securityContext:
+  capabilities:
+    ciliumAgent:
+      - CHOWN
+      - KILL
+      - NET_ADMIN
+      - NET_RAW
+      - IPC_LOCK
+      - SYS_ADMIN
+      - SYS_RESOURCE
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    cleanCiliumState:
+      - NET_ADMIN
+      - SYS_ADMIN
+      - SYS_RESOURCE
+cgroup:
+  autoMount:
+    enabled: false
+  hostRoot: /sys/fs/cgroup
+k8sServiceHost: 127.0.0.1
+k8sServicePort: 7445
+hubble:
+  enabled: false
+prometheus:
+  serviceMonitor:
+    enabled: false
+operator:
+  replicas: 1
+  prometheus:
+    serviceMonitor:
+      enabled: false

@@ -1,0 +1,21 @@
+crds:
+  enabled: true
+deployment:
+  replicas: 1
+  envoyGateway:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        memory: 512Mi
+  pod:
+    annotations:
+      prometheus.io/scrape: "false"
+config:
+  envoyGateway:
+    logging:
+      level:
+        default: info
+hpa:
+  enabled: false
